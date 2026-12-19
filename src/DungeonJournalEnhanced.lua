@@ -1,7 +1,8 @@
 -- Dungeon Journal Enhanced
 -- Adds a sort button (level / name) and a grid/list toggle to DungeonJournal's
 -- home page, next to Hide Dungeons. The < > dungeon arrows follow the sort too.
--- Right-clicking a dungeon card gives a menu to hide it.
+-- Right-clicking a dungeon card gives a menu to hide it. Raid bosses that your
+-- lockout calls by another name still get DJ's "Killed this week" mark.
 --
 -- Doesn't touch DJ's files. DJ calls FDJ.UpdateRPGHeader(frame) at the end of
 -- every home page refresh, so we hook that and rearrange the cards it just laid
@@ -13,7 +14,7 @@
 -- leave DJ's layout alone and print a message once. Things we depend on:
 --   FDJ (ForeverDungeonJournal_NS): UpdateRPGHeader, ApplyRPGCard,
 --     DungeonNavList, RefreshHomeCards, HiddenDungeons, ShownDungeons,
---     IsDungeonLocked
+--     IsDungeonLocked, RaidWeekKilledBosses
 --   journal frame: homePanel, homeScroll, homeCardsContent,
 --     languageSelectorButton, hideDungeonsButton
 --   cards: dungeonName, title, meta, counts, art, topShade, coverBorder,
@@ -791,6 +792,64 @@ local function Place(frame)
     local shown = not frame.homeScroll or frame.homeScroll:IsShown()
     layout:SetShown(shown)
     sort:SetShown(shown)
+end
+
+-- Raid kills this week
+
+-- DJ marks a raid boss "Killed this week" by matching the boss names on your
+-- raid lockout (the game's Raid Info) to its own boss list. A few bosses have
+-- another name on the lockout, so DJ never marks them, even when they're dead.
+-- Raid (DJ's page name, which is also the lockout's name in English) -> name
+-- on the lockout -> DJ's name for the boss. These are the English client's
+-- names; other languages would need their own lockout names added here.
+-- Harmless if DJ starts matching them itself, the boss just gets marked twice.
+local LOCKOUT_NAMES = {
+    ["Hyjal Summit"] = {
+        ["Sylvestris and Stormwraith"] = "Sylvestris Dusksong",
+        ["Priestess of the Eclipse"] = "Anara Chillwind",
+    },
+}
+
+-- Same clean-up DJ does before comparing names: lowercase, straight
+-- apostrophes, no leading "the".
+local function SameName(text)
+    if type(text) ~= "string" then return nil end
+    if type(issecretvalue) == "function" and issecretvalue(text) then return nil end
+    return (text:lower():gsub("\226\128\153", "'"):gsub("^the%s+", ""))
+end
+
+-- Adds the renamed bosses that are dead on this week's lockout for the raid.
+-- Same lockout checks as DJ: still locked and not reset yet.
+local function AddRenamedKills(page, killed)
+    local raidName, bosses = SameName(page), {}
+    for lockoutName, boss in pairs(LOCKOUT_NAMES[page]) do
+        bosses[SameName(lockoutName)] = boss
+    end
+    for i = 1, tonumber(GetNumSavedInstances()) or 0 do
+        local name, _, reset, _, locked, _, _, _, _, _, encounters = GetSavedInstanceInfo(i)
+        reset = tonumber(reset)
+        if locked == true and (not reset or reset > 0) and SameName(name) == raidName then
+            for j = 1, tonumber(encounters) or 0 do
+                local bossName, _, isKilled = GetSavedInstanceEncounterInfo(i, j)
+                local boss = isKilled and bosses[SameName(bossName)]
+                if boss then killed[boss] = true end
+            end
+        end
+    end
+end
+
+-- DJ's boss list, its map and its boss sizes all ask this for the bosses
+-- killed this week (a table of DJ's boss names). Added to quietly: if this
+-- breaks, DJ's own marks are still there.
+local raidWeekKilled = FDJ.RaidWeekKilledBosses
+if raidWeekKilled then
+    FDJ.RaidWeekKilledBosses = function(page, ...)
+        local killed = raidWeekKilled(page, ...)
+        if type(killed) == "table" and LOCKOUT_NAMES[page] then
+            pcall(AddRenamedKills, page, killed)
+        end
+        return killed
+    end
 end
 
 -- Hook

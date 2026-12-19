@@ -10,6 +10,8 @@
 
 🟢 **__Right-click to Hide__**: You can right-click a dungeon on the home page to hide a dungeon faster.
 
+🟢 **__Raid Kills Fix__**: In Hyjal Summit, Sylvestris Dusksong and Anara Chillwind now show as killed this week. The game's Raid Info uses other names for them, so DungeonJournal missed them.
+
 ![image](https://media.forgecdn.net/attachments/description/1821689/description_7bea2a08-e326-4ec7-93e8-59512429f289.png)
 
 _Both buttons sit at the right end of the journal's home page header, next to Hide Dungeons. Your choices are saved for all your characters._
